@@ -1,0 +1,289 @@
+{% extends "base.html" %}
+{% block title %} — Admin{% endblock %}
+{% block body %}
+<div class="container">
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for cat, msg in messages %}
+    <div class="flash flash-{{ cat }}">{{ msg }}</div>
+    {% endfor %}
+  {% endwith %}
+
+  <!-- PAGE HEADER -->
+  <div style="margin-bottom:22px">
+    <div style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:1px;margin-bottom:5px;font-weight:600">Admin Panel</div>
+    <div style="font-size:22px;font-weight:800;color:var(--text)">BDX Control Center</div>
+  </div>
+
+  <!-- STAT CARDS -->
+  <div class="stat-cards">
+    <div class="stat-card">
+      <div class="num">{{ stats.total_users }}</div>
+      <div class="lbl">🧑‍💻 Total Users</div>
+    </div>
+    <div class="stat-card">
+      <div class="num" style="color:#4ade80">{{ stats.running }}</div>
+      <div class="lbl">🟢 Running Servers</div>
+    </div>
+    <div class="stat-card">
+      <div class="num" style="color:#64748b">{{ stats.stopped }}</div>
+      <div class="lbl">💤 Stopped Servers</div>
+    </div>
+  </div>
+
+  <!-- TABS -->
+  <div class="tabs" style="margin-bottom:0">
+    <button class="tab active" onclick="switchTab('users',this)">🧑‍💻 Users</button>
+    <button class="tab" onclick="switchTab('api',this)">🔌 API</button>
+  </div>
+
+  <!-- USERS TAB -->
+  <div id="tab-users" class="tab-content active" style="padding:0">
+  <div class="card" style="margin-top:0;border-top-left-radius:0;border-top-right-radius:0;border-top:none">
+    <div class="sec-header">
+      <h2>🧑‍💻 All Users <span style="font-size:12px;color:var(--text3);font-weight:400;margin-left:8px">{{ stats.total_users }} total</span></h2>
+      <button class="btn btn-blue btn-sm" onclick="document.getElementById('modal').classList.add('open')">✨ Create User</button>
+    </div>
+
+    <div style="overflow-x:auto">
+    <table class="user-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>🧑 Username</th>
+          <th>🎭 Role</th>
+          <th>🖥️ Server ID</th>
+          <th>🔧 Type</th>
+          <th>📊 Resources</th>
+          <th>📡 Status</th>
+          <th>🌐 URL</th>
+          <th>⚡ Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in users %}
+        <tr>
+          <td style="color:var(--text3);font-size:12px">{{ u.id }}</td>
+          <td>
+            <div style="font-weight:600;color:var(--text)">{{ u.username }}</div>
+          </td>
+          <td>
+            {% if u.is_admin %}
+            <span class="badge" style="background:rgba(245,158,11,.12);color:#fbbf24;border:1px solid rgba(245,158,11,.25)">⚡ Admin</span>
+            {% else %}
+            <span class="badge badge-stopped">User</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if u.server %}
+            <code style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#60a5fa;background:rgba(59,130,246,.08);padding:2px 7px;border-radius:4px">{{ u.server.server_id }}</code>
+            {% else %}<span style="color:var(--text3)">—</span>{% endif %}
+          </td>
+          <td style="color:var(--text2);font-size:12px">
+            {% if u.server %}{{ u.server.type }}{% else %}—{% endif %}
+          </td>
+          <td style="font-size:12px;color:var(--text2)">
+            {% if u.server %}{{ u.server.ram_mb }} MB / {{ u.server.disk_gb }} GB{% else %}—{% endif %}
+          </td>
+          <td>
+            {% if u.server %}
+              {% if u.server.status == 'running' %}
+                <span class="badge badge-running">Running</span>
+              {% else %}
+                <span class="badge badge-stopped">Stopped</span>
+              {% endif %}
+            {% else %}<span style="color:var(--text3)">—</span>{% endif %}
+          </td>
+          <td>
+            <span style="font-size:11px;color:#60a5fa;font-family:'JetBrains Mono',monospace;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block">{{ u.server_url }}</span>
+          </td>
+          <td>
+            {% if not u.is_admin %}
+            <form action="/admin/delete-user/{{ u.id }}" method="POST" onsubmit="return confirm('Delete user {{ u.username }}?')">
+              <button type="submit" class="btn btn-red btn-sm">Delete</button>
+            </form>
+            {% else %}
+            <span style="color:var(--text3);font-size:12px">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+  </div>
+
+  <!-- API TAB -->
+  <div id="tab-api" class="tab-content" style="padding:0">
+  <div class="card" style="margin-top:0;border-top-left-radius:0;border-top-right-radius:0;border-top:none">
+    <div class="sec-header">
+      <h2>🔌 REST API</h2>
+      <span style="font-size:12px;color:var(--text3)">🔑 Auth: <code style="color:#60a5fa;background:rgba(59,130,246,.08);padding:2px 8px;border-radius:4px">mehedi:admin</code></span>
+    </div>
+
+    <div style="background:rgba(6,182,212,.06);border:1px solid rgba(6,182,212,.15);border-radius:8px;padding:12px 16px;margin-bottom:20px;font-size:12px;color:var(--text2);line-height:1.8">
+      🔒 সব endpoint-এ <strong style="color:var(--text)">HTTP Basic Auth</strong> লাগবে &nbsp;·&nbsp;
+      🌐 Base URL: <code id="base-url" style="color:#38bdf8">https://your-domain.com</code>
+    </div>
+
+    <div class="api-section">
+
+      <div class="api-card">
+        <div class="api-method get">GET</div>
+        <div class="api-path">/admin/api/users</div>
+        <div class="api-desc">সব users এবং server info দেখো</div>
+        <pre class="api-code" id="code-list">curl -u mehedi:admin https://your-domain.com/admin/api/users</pre>
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <button class="btn btn-gray btn-sm" onclick="testApi('GET','/admin/api/users',null,'res-list')">▶ Test Live</button>
+        </div>
+        <pre class="api-res" id="res-list"></pre>
+      </div>
+
+      <div class="api-card">
+        <div class="api-method post">POST</div>
+        <div class="api-path">/admin/api/users</div>
+        <div class="api-desc">নতুন user তৈরি করো — JSON body দিয়ে</div>
+        <pre class="api-code" id="code-create">curl -u mehedi:admin -X POST https://your-domain.com/admin/api/users \
+  -H "Content-Type: application/json" \
+  -d '{
+    "username": "john",
+    "password": "pass1234",
+    "server_type": "python",
+    "ram_mb": 512,
+    "disk_gb": 1,
+    "start_command": "python3 main.py"
+  }'</pre>
+        <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center">
+          <input type="text" id="new-username" placeholder="username" style="background:var(--bg2);border:1px solid var(--border2);color:var(--text);padding:5px 10px;border-radius:6px;font-size:12px;width:120px;outline:none;font-family:'Inter',sans-serif"/>
+          <input type="text" id="new-password" placeholder="password" style="background:var(--bg2);border:1px solid var(--border2);color:var(--text);padding:5px 10px;border-radius:6px;font-size:12px;width:120px;outline:none;font-family:'Inter',sans-serif"/>
+          <select id="new-type" style="background:var(--bg2);border:1px solid var(--border2);color:var(--text);padding:5px 10px;border-radius:6px;font-size:12px;outline:none;font-family:'Inter',sans-serif">
+            <option value="python">Python</option>
+            <option value="node">Node.js</option>
+            <option value="java">Java</option>
+          </select>
+          <button class="btn btn-blue btn-sm" onclick="testCreateUser()">▶ Create</button>
+        </div>
+        <pre class="api-res" id="res-create"></pre>
+      </div>
+
+      <div class="api-card">
+        <div class="api-method get">GET</div>
+        <div class="api-path">/admin/api/users/&lt;id&gt;</div>
+        <div class="api-desc">একটি নির্দিষ্ট user-এর details</div>
+        <pre class="api-code">curl -u mehedi:admin https://your-domain.com/admin/api/users/1</pre>
+        <div style="display:flex;gap:8px;margin-top:10px;align-items:center">
+          <input type="number" id="get-uid" value="1" style="background:var(--bg2);border:1px solid var(--border2);color:var(--text);padding:5px 10px;border-radius:6px;font-size:12px;width:80px;outline:none;font-family:'Inter',sans-serif"/>
+          <button class="btn btn-gray btn-sm" onclick="testApi('GET','/admin/api/users/'+document.getElementById('get-uid').value,null,'res-getone')">▶ Fetch</button>
+        </div>
+        <pre class="api-res" id="res-getone"></pre>
+      </div>
+
+      <div class="api-card">
+        <div class="api-method delete">DELETE</div>
+        <div class="api-path">/admin/api/users/&lt;id&gt;</div>
+        <div class="api-desc">User ও তার server permanently delete করো</div>
+        <pre class="api-code">curl -u mehedi:admin -X DELETE https://your-domain.com/admin/api/users/5</pre>
+        <div style="display:flex;gap:8px;margin-top:10px;align-items:center">
+          <input type="number" id="del-uid" placeholder="id" style="background:var(--bg2);border:1px solid var(--border2);color:var(--text);padding:5px 10px;border-radius:6px;font-size:12px;width:80px;outline:none;font-family:'Inter',sans-serif"/>
+          <button class="btn btn-red btn-sm" onclick="if(confirm('Delete?'))testApi('DELETE','/admin/api/users/'+document.getElementById('del-uid').value,null,'res-delete')">▶ Delete</button>
+        </div>
+        <pre class="api-res" id="res-delete"></pre>
+      </div>
+
+    </div>
+  </div>
+  </div>
+
+</div>
+
+<!-- CREATE USER MODAL -->
+<div class="modal-overlay" id="modal" onclick="if(event.target===this)this.classList.remove('open')">
+  <div class="modal">
+    <h3>✨ Create New User</h3>
+    <form method="POST" action="/admin/create-user">
+      <div class="form-row">
+        <div class="form-group">
+          <label>🧑 Username</label>
+          <input type="text" name="username" required placeholder="username"/>
+        </div>
+        <div class="form-group">
+          <label>🔑 Password</label>
+          <input type="password" name="password" required placeholder="••••••••"/>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>🔧 Server Type</label>
+          <select name="server_type">
+            <option value="python">🐍 Python</option>
+            <option value="node">📦 Node.js</option>
+            <option value="java">☕ Java</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>⚡ RAM (MB)</label>
+          <input type="number" name="ram_mb" value="512" min="128" max="4096"/>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>💾 Disk (GB)</label>
+          <input type="number" name="disk_gb" value="1" min="1" max="20"/>
+        </div>
+        <div class="form-group">
+          <label>📅 Expires At (optional)</label>
+          <input type="date" name="expires_at"/>
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:6px;padding-top:16px;border-top:1px solid var(--border)">
+        <button type="button" class="btn btn-gray btn-sm" onclick="document.getElementById('modal').classList.remove('open')">✕ Cancel</button>
+        <button type="submit" class="btn btn-blue btn-sm">🚀 Create User</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+function switchTab(name, btn) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('tab-' + name).classList.add('active');
+}
+
+(function(){
+  const host = window.location.origin;
+  const el = document.getElementById('base-url');
+  if (el) el.textContent = host;
+  document.getElementById('code-list').textContent =
+    `curl -u mehedi:admin ${host}/admin/api/users`;
+  document.getElementById('code-create').textContent =
+    `curl -u mehedi:admin -X POST ${host}/admin/api/users \\\n  -H "Content-Type: application/json" \\\n  -d '{"username":"john","password":"pass1234","server_type":"python","ram_mb":512,"disk_gb":1}'`;
+})();
+
+function testApi(method, path, body, resId) {
+  const res = document.getElementById(resId);
+  res.style.display = 'block'; res.style.color = 'var(--text3)'; res.textContent = 'Loading...';
+  fetch(path, {
+    method, credentials: 'same-origin',
+    headers: body ? {'Content-Type':'application/json'} : {},
+    body: body ? JSON.stringify(body) : undefined,
+  })
+  .then(async r => {
+    const txt = await r.json().catch(() => ({}));
+    res.style.color = r.ok ? '#4ade80' : '#f87171';
+    res.textContent = JSON.stringify(txt, null, 2);
+  })
+  .catch(e => { res.style.color = '#f87171'; res.textContent = 'Error: ' + e.message; });
+}
+
+function testCreateUser() {
+  const u = document.getElementById('new-username').value.trim();
+  const p = document.getElementById('new-password').value.trim();
+  const t = document.getElementById('new-type').value;
+  if (!u || !p) { alert('Username and password required'); return; }
+  testApi('POST', '/admin/api/users', {username:u,password:p,server_type:t,ram_mb:512,disk_gb:1}, 'res-create');
+}
+</script>
+{% endblock %}

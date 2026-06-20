@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %} — Error {{ code }}{% endblock %}
+{% block body %}
+<div class="container" style="text-align:center;padding:80px 20px">
+  <div style="font-size:64px;font-weight:700;color:#f85149">{{ code }}</div>
+  <div style="font-size:18px;color:#e6edf3;margin:16px 0 8px">Something went wrong</div>
+  <div style="font-size:14px;color:#8b949e;margin-bottom:32px">{{ msg }}</div>
+  <a href="/" class="btn btn-blue btn-sm">← Go Home</a>
+</div>
+{% endblock %}

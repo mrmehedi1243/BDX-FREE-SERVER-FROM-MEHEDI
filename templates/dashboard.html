@@ -1,0 +1,307 @@
+{% extends "base.html" %}
+{% block title %} — Dashboard{% endblock %}
+{% block body %}
+<div class="container">
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for cat, msg in messages %}
+    <div class="flash flash-{{ cat }}">{{ msg }}</div>
+    {% endfor %}
+  {% endwith %}
+
+  {% if server %}
+
+  <!-- SERVER HEADER -->
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;flex-wrap:wrap;gap:12px">
+    <div>
+      <div style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:1px;margin-bottom:5px;font-weight:600">Your Server</div>
+      <div style="font-size:22px;font-weight:800;color:var(--text);display:flex;align-items:center;gap:12px">
+        <span style="font-family:'JetBrains Mono',monospace;color:#60a5fa">{{ server.server_id }}</span>
+        <span id="status-badge" class="badge badge-{{ server.status }}">{{ server.status|upper }}</span>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <span style="font-size:11px;color:var(--text3)">{{ server.type|upper }} • {{ server.ram_mb }} MB RAM • Expires {{ server.expires_fmt }}</span>
+    </div>
+  </div>
+
+  <!-- MAIN CARD -->
+  <div class="card">
+
+    <!-- CONTROLS -->
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px">
+      <button class="btn btn-green" onclick="serverAction('start')">▶️ Start</button>
+      <button class="btn btn-red"   onclick="serverAction('stop')">⏹️ Stop</button>
+      <button class="btn btn-yellow" onclick="serverAction('restart')">🔄 Restart</button>
+      <button class="btn btn-gray"  onclick="serverAction('clear')">🗑️ Clear</button>
+
+      <div style="margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <label class="btn btn-blue btn-sm" for="zip-input" id="upload-label" style="cursor:pointer">
+          📦 Upload ZIP
+        </label>
+        <input type="file" id="zip-input" accept=".zip" style="display:none" onchange="uploadZip(this)"/>
+        <span id="upload-status" style="font-size:12px;color:var(--text3)"></span>
+      </div>
+    </div>
+
+    <!-- UPLOAD PROGRESS -->
+    <div id="upload-bar-wrap" style="display:none;margin-bottom:10px">
+      <div class="progress-track">
+        <div id="upload-bar" class="progress-fill"></div>
+      </div>
+      <div id="upload-bar-label" style="font-size:11px;color:var(--text3);margin-top:5px"></div>
+    </div>
+
+    <!-- TABS -->
+    <div class="tabs">
+      <button class="tab active" onclick="switchTab('console',this)">💻 Console</button>
+      <button class="tab" onclick="switchTab('files',this)">🗂️ Files</button>
+      <button class="tab" onclick="switchTab('startup',this)">⚙️ Startup</button>
+    </div>
+
+    <!-- CONSOLE TAB -->
+    <div id="tab-console" class="tab-content active">
+      <div class="console" id="console-box">
+        {% for line in logs %}
+        <div class="console-line{% if line.startswith('$') %} cmd{% elif '[PIP]' in line %} pip{% elif 'ERROR' in line or 'WARN' in line %} err{% else %} info{% endif %}">{{ line }}</div>
+        {% endfor %}
+      </div>
+      <div class="cmd-input" style="margin-top:10px">
+        <span>$</span>
+        <input type="text" id="cmd-field" placeholder="Type command and press Enter..." onkeydown="if(event.key==='Enter')sendCmd()"/>
+      </div>
+    </div>
+
+    <!-- FILES TAB -->
+    <div id="tab-files" class="tab-content">
+      <div id="file-empty" style="display:none;text-align:center;padding:40px;color:var(--text3);font-size:13px">
+        <div style="font-size:40px;margin-bottom:10px">📭</div>
+        No files yet. Upload a ZIP file to get started.
+      </div>
+      <table class="file-table" id="file-table">
+        <thead><tr>
+          <th>Name</th><th>Size</th><th>Modified</th>
+        </tr></thead>
+        <tbody id="file-tbody">
+          <tr><td colspan="3" style="color:var(--text3);text-align:center;padding:24px">Loading...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- STARTUP TAB -->
+    <div id="tab-startup" class="tab-content">
+      <div style="margin-bottom:16px;font-size:13px;color:var(--text2);line-height:1.6">
+        ⚙️ Set the command that runs when you click <strong style="color:var(--green)">▶️ Start</strong>. The command runs in your project directory.
+      </div>
+      <div class="form-group">
+        <label>🖥️ Start Command</label>
+        <input type="text" class="startup-input" id="start-cmd" value="{{ server.start_command }}" placeholder="python3 main.py"/>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px">
+        <button class="btn btn-blue btn-sm" onclick="saveStartup()">💾 Save Command</button>
+        <span id="startup-msg" style="font-size:12px;color:var(--green)"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- STATS GRID -->
+  <div class="stats-grid">
+    <div class="stat-box">
+      <div class="stat-lbl">🌐 Server URL</div>
+      <div style="font-size:11px;font-weight:600;font-family:'JetBrains Mono',monospace;color:#60a5fa;margin-top:4px;word-break:break-all">
+        https://{{ user.subdomain }}.bdxhosting.com
+      </div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-lbl">⏱️ Uptime</div>
+      <div class="stat-val" id="stat-uptime">—</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-lbl">📡 Status</div>
+      <div class="stat-val" id="stat-status-val" style="color:{{ '#4ade80' if server.status == 'running' else '#64748b' }}">
+        {{ server.status|upper }}
+      </div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-lbl">⚡ CPU / RAM</div>
+      <div class="stat-val" id="stat-cpu">— / {{ server.ram_mb }} MB</div>
+    </div>
+  </div>
+
+  {% else %}
+  <div class="card" style="text-align:center;padding:60px;color:var(--text3)">
+    <div style="font-size:52px;margin-bottom:16px">🖥️</div>
+    <div style="font-size:16px;color:var(--text2);margin-bottom:8px">No server assigned</div>
+    <div style="font-size:13px">Contact your administrator to get a server.</div>
+  </div>
+  {% endif %}
+
+</div>
+
+<script>
+const SERVER_ID = {{ server.id if server else 'null' }};
+
+function switchTab(name, btn) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('tab-' + name).classList.add('active');
+  if (name === 'files') loadFiles();
+}
+
+function serverAction(action) {
+  if (!SERVER_ID) return;
+  fetch('/srv/' + SERVER_ID + '/' + action, {method: 'POST'})
+    .then(r => r.json())
+    .then(() => { refreshLogs(); refreshStatus(); });
+}
+
+function sendCmd() {
+  const f = document.getElementById('cmd-field');
+  const cmd = f.value.trim();
+  if (!cmd || !SERVER_ID) return;
+  f.value = '';
+  fetch('/srv/' + SERVER_ID + '/command', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({command: cmd})
+  }).then(() => setTimeout(refreshLogs, 800));
+}
+
+function refreshLogs() {
+  if (!SERVER_ID) return;
+  fetch('/srv/' + SERVER_ID + '/logs')
+    .then(r => r.json())
+    .then(d => {
+      const box = document.getElementById('console-box');
+      const atBottom = box.scrollHeight - box.clientHeight <= box.scrollTop + 40;
+      box.innerHTML = ''; // keep ::before pseudo-element intact
+      d.logs.forEach(line => {
+        const div = document.createElement('div');
+        div.className = 'console-line' +
+          (line.startsWith('$') ? ' cmd' :
+           line.includes('[PIP]') ? ' pip' :
+           (line.includes('ERROR') || line.includes('WARN')) ? ' err' : ' info');
+        div.textContent = line;
+        box.appendChild(div);
+      });
+      if (atBottom) box.scrollTop = box.scrollHeight;
+    });
+}
+
+function refreshStatus() {
+  if (!SERVER_ID) return;
+  fetch('/srv/' + SERVER_ID + '/status')
+    .then(r => r.json())
+    .then(d => {
+      const green = '#4ade80', gray = '#64748b';
+      const running = d.status === 'running';
+      document.getElementById('stat-status-val').textContent = d.status.toUpperCase();
+      document.getElementById('stat-status-val').style.color = running ? green : gray;
+      document.getElementById('stat-uptime').textContent = d.uptime || '—';
+      document.getElementById('stat-cpu').textContent = d.cpu + '% / ' + d.ram + ' MB';
+      const badge = document.getElementById('status-badge');
+      if (badge) { badge.textContent = d.status.toUpperCase(); badge.className = 'badge badge-' + d.status; }
+    });
+}
+
+function loadFiles() {
+  if (!SERVER_ID) return;
+  fetch('/srv/' + SERVER_ID + '/files')
+    .then(r => r.json())
+    .then(files => {
+      const tbody = document.getElementById('file-tbody');
+      const empty = document.getElementById('file-empty');
+      if (!files.length) {
+        tbody.style.display = 'none'; empty.style.display = 'block'; return;
+      }
+      tbody.style.display = ''; empty.style.display = 'none';
+      tbody.innerHTML = files.map(f => {
+        const icon = f.type === 'dir' ? '📁' : getFileIcon(f.name);
+        return `<tr><td>${icon} ${esc(f.name)}</td><td style="color:var(--text3)">${f.size}</td><td style="color:var(--text3)">${f.modified}</td></tr>`;
+      }).join('');
+    });
+}
+
+function getFileIcon(name) {
+  if (name.endsWith('.py')) return '🐍';
+  if (name.endsWith('.js') || name.endsWith('.ts')) return '📜';
+  if (name.endsWith('.txt') || name.endsWith('.md')) return '📄';
+  if (name.endsWith('.json')) return '⚙';
+  if (name.endsWith('.zip')) return '📦';
+  return '📄';
+}
+
+function saveStartup() {
+  const cmd = document.getElementById('start-cmd').value.trim();
+  if (!cmd || !SERVER_ID) return;
+  fetch('/srv/' + SERVER_ID + '/startup', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({startCommand: cmd})
+  }).then(() => {
+    const msg = document.getElementById('startup-msg');
+    msg.textContent = '✓ Saved!';
+    setTimeout(() => msg.textContent = '', 2000);
+  });
+}
+
+function uploadZip(input) {
+  if (!input.files.length || !SERVER_ID) return;
+  const file = input.files[0];
+  input.value = '';
+  const label = document.getElementById('upload-label');
+  const status = document.getElementById('upload-status');
+  const barWrap = document.getElementById('upload-bar-wrap');
+  const bar = document.getElementById('upload-bar');
+  const barLabel = document.getElementById('upload-bar-label');
+
+  label.style.pointerEvents = 'none'; label.style.opacity = '0.45';
+  status.textContent = 'Uploading...'; status.style.color = 'var(--text3)';
+  barWrap.style.display = 'block'; bar.style.width = '0%';
+  barLabel.textContent = `Uploading ${file.name} (${(file.size/1024).toFixed(0)} KB)...`;
+
+  const fd = new FormData(); fd.append('file', file);
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', '/srv/' + SERVER_ID + '/upload');
+
+  xhr.upload.onprogress = e => {
+    if (e.lengthComputable) {
+      bar.style.width = Math.round(e.loaded / e.total * 90) + '%';
+    }
+  };
+
+  xhr.onload = () => {
+    bar.style.width = '100%';
+    label.style.pointerEvents = ''; label.style.opacity = '';
+    if (xhr.status === 200) {
+      const r = JSON.parse(xhr.responseText);
+      status.style.color = 'var(--green)'; status.textContent = '✓ ' + r.message;
+      barLabel.textContent = 'Installing requirements...';
+      let polls = 0;
+      const poll = setInterval(() => { refreshLogs(); polls++; if (polls > 30) clearInterval(poll); }, 1000);
+      setTimeout(() => { loadFiles(); barWrap.style.display = 'none'; }, 4000);
+    } else {
+      let msg = 'Upload failed';
+      try { msg = JSON.parse(xhr.responseText).error || msg; } catch(e){}
+      status.style.color = 'var(--red)'; status.textContent = '✗ ' + msg;
+      barLabel.textContent = msg;
+    }
+  };
+  xhr.onerror = () => { status.style.color = 'var(--red)'; status.textContent = '✗ Network error'; label.style.pointerEvents='';label.style.opacity=''; };
+  xhr.send(fd);
+}
+
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+window.addEventListener('load', () => {
+  const box = document.getElementById('console-box');
+  if (box) box.scrollTop = box.scrollHeight;
+  if (SERVER_ID) {
+    refreshStatus();
+    setInterval(refreshLogs, 3000);
+    setInterval(refreshStatus, 6000);
+  }
+});
+</script>
+{% endblock %}
